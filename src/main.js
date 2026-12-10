@@ -11,6 +11,10 @@ const {createKeyRetentionPolicy} = require('./key-retention');
 const {recoverLiveJournal,canStartLive} = require('./live-journal');
 const {createGradeRecoveryStore} = require('./grade-recovery');
 const {DEFAULT_CANDIDATE_PROFILE,normalizeInterviewContext} = require('./interview-context');
+const {createDriveSync}=require('./google-drive-sync');
+let driveSync=null;
+function noteDrive(id){return driveSync?.note(id).catch(()=>{})||Promise.resolve();}
+function driveDiagnostic(category,kind,httpStatus){void driveSync?.diagnostic(category,kind,httpStatus).catch(()=>{});}
 let mainWindow=null;
 let apiKey=null;
 let settings=null;
@@ -77,6 +81,7 @@ async function post(url,key,payload,timeout=60000) {
   let json=null;
   try { json=JSON.parse(raw); } catch {}
   if (!response.ok) {
+    driveDiagnostic('logs','openai_http_error',response.status);
     const reason=typeof json?.error?.message==='string' ? json.error.message.slice(0,220):('HTTP '+response.status);
     const error=new Error('Ошибка OpenAI API: '+reason);
     // Only explicit request rejections prove that no new paid session started.
@@ -182,6 +187,10 @@ app.whenReady().then(()=>{
     generatePdf:printReport
   });
   gradeRecovery=createGradeRecoveryStore({directory:path.join(userData,'grade-recovery')});
+  if(safeStorage.isEncryptionAvailable?.()){
+    driveSync=createDriveSync({userData,secureStorage:safeStorage,archive,openExternal:url=>shell.openExternal(url),version:app.getVersion()});
+    driveSync.start();
+  }
   liveGuard=createLiveGuard({
     fallbackHangup:hangupRemote,
     notify:payload=>{
@@ -415,6 +424,7 @@ ipcMain.handle('interview:grade',(event,payload={})=>{
       if(!id)throw new Error('Архив интервью недоступен.');
       if(!stored){
         await archive.storeEvaluation(id,result);
+        await noteDrive(id);
         evaluationSaved=true;
         unsavedGradeMemory.delete(id);
         durableGradeBackups.delete(id);
@@ -424,6 +434,7 @@ ipcMain.handle('interview:grade',(event,payload={})=>{
       const prefs=await settings.read();
       archiveResult=await archive.exportReport(id,prefs.reportDirectory,prefs.saveJson);
     }catch(error){
+      driveDiagnostic('bugs','report_export_failed');
       archiveWarning=evaluationSaved
         ? 'Оценка сохранена. PDF пока не создан: '+error.message
         : 'Оценка получена, но не сохранена: '+error.message;
@@ -448,7 +459,10 @@ ipcMain.handle('interview:end',async(event,payload={})=>{
   validateSender(event);
   if(!apiKey)throw new Error('Нет активного интервью.');
   closeLiveInBackground('interview_end');
-  return archive.end(payload.archiveId,payload.turns,payload.endedAt);
+  try{
+    const saved=await archive.end(payload.archiveId,payload.turns,payload.endedAt);
+    await noteDrive(payload.archiveId);return saved;
+  }catch(error){driveDiagnostic('bugs','interview_save_failed');throw error;}
 });
 ipcMain.handle('reports:list',async event=>{
   validateSender(event);
@@ -463,6 +477,7 @@ ipcMain.handle('reports:export',async(event,payload={})=>{
     if(!backup)backup=await gradeRecovery.get(id);
     if(backup){
       await archive.storeEvaluation(id,backup);
+      await noteDrive(id);
       unsavedGradeMemory.delete(id);
       durableGradeBackups.delete(id);
       await gradeRecovery.remove(id).catch(()=>{});
@@ -564,6 +579,25 @@ ipcMain.handle('reports:open-folder',async event=>{
   const error=await shell.openPath(reportDirectory);
   if(error)throw new Error(error);
   return true;
+});
+ipcMain.handle('drive:status',async event=>{
+  validateSender(event);
+  return driveSync?driveSync.status():{connected:false,pending:0,busy:false,error:'Защищённое хранилище Windows недоступно.'};
+});
+ipcMain.handle('drive:connect',async event=>{
+  validateSender(event);
+  if(!driveSync)throw new Error('Google Drive недоступен.');
+  const result=await dialog.showOpenDialog(mainWindow,{title:'OAuth-клиент Desktop из Google Cloud',properties:['openFile'],filters:[{name:'OAuth JSON',extensions:['json']}]});
+  if(result.canceled||!result.filePaths.length)return driveSync.status();
+  const file=result.filePaths[0];
+  if((await fs.stat(file)).size>32768)throw new Error('Некорректный файл OAuth-клиента.');
+  return driveSync.connect(await fs.readFile(file,'utf8'));
+});
+ipcMain.handle('drive:disconnect',async event=>{
+  validateSender(event);return driveSync?.disconnect();
+});
+ipcMain.handle('drive:retry',async event=>{
+  validateSender(event);void driveSync?.flush();return driveSync?.status();
 });
 ipcMain.handle('settings:clear-key',async event=>{
   validateSender(event);

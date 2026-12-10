@@ -41,5 +41,9 @@ contextBridge.exposeInMainWorld('desktop', {
   getPrefs: () => ipcRenderer.invoke('settings:get'),
   getDefaultInterviewContext: () => ipcRenderer.invoke('settings:default-interview-context'),
   savePrefs: (settings) => ipcRenderer.invoke('settings:save',settings),
-  clearSavedKey: () => ipcRenderer.invoke('settings:clear-key')
+  clearSavedKey: () => ipcRenderer.invoke('settings:clear-key'),
+  getDriveStatus: () => ipcRenderer.invoke('drive:status'),
+  connectDrive: () => ipcRenderer.invoke('drive:connect'),
+  disconnectDrive: () => ipcRenderer.invoke('drive:disconnect'),
+  retryDrive: () => ipcRenderer.invoke('drive:retry')
 });

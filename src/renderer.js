@@ -705,6 +705,7 @@ async function initSettings(){
     savedKeyReady=true;
     void refreshArchiveHistory();
     void refreshLiveStatus();
+    if(window.desktop.getDriveStatus){void refreshDrive();if(!drivePoll)drivePoll=setInterval(()=>void refreshDrive(),5000);}
   } catch(error) {
     savedKeyReady=false;
     status('Не удалось прочитать настройки: '+error.message,true);
@@ -738,6 +739,34 @@ $('rememberKey').addEventListener('change',async()=>{
     await window.desktop.savePrefs({rememberKey:$('rememberKey').checked,count:Number($('count').value)});
   } catch(e){status(e.message||'Не удалось сохранить настройки',true);}
 });
+let drivePoll=null,driveAction=false;
+async function refreshDrive(){
+  if(!window.desktop?.getDriveStatus)return;
+  try{
+    const s=await window.desktop.getDriveStatus();
+    $('driveStatus').textContent=(s.connected?'Подключён: '+s.account+' · в очереди '+s.pending:'Не подключён')+(s.error?' · '+s.error:'');
+    $('driveConnect').hidden=s.connected;
+    $('driveDisconnect').hidden=!s.connected;
+    $('driveRetry').hidden=!s.connected||!s.pending;
+    $('driveConnect').disabled=driveAction||s.busy;
+    $('driveDisconnect').disabled=driveAction;
+    $('driveRetry').disabled=driveAction||s.busy;
+  }catch{$('driveStatus').textContent='Не удалось проверить подключение.';}
+}
+async function driveOperation(action){
+  if(driveAction)return;
+  driveAction=true;$('driveConnect').disabled=true;$('driveDisconnect').disabled=true;
+  $('driveStatus').textContent='Подключение Google Drive…';
+  try{await action();}
+  catch(error){status(error.message||'Не удалось выполнить подключение Google Drive.',true);}
+  finally{driveAction=false;await refreshDrive();}
+}
+$('driveConnect').addEventListener('click',()=>{
+  if(window.confirm('После подключения новые интервью (текст и оценка) и безопасные технические события будут отправляться в выбранные папки Google Drive. Выберите папки Desktop: Интервью, Баги, Логи. Продолжить?'))
+    void driveOperation(()=>window.desktop.connectDrive());
+});
+$('driveDisconnect').addEventListener('click',()=>void driveOperation(()=>window.desktop.disconnectDrive()));
+$('driveRetry').addEventListener('click',()=>void driveOperation(()=>window.desktop.retryDrive()));
 $('chooseReportsFolder').addEventListener('click',async()=>{
   try{
     const response=await window.desktop.chooseReportsFolder();

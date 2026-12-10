@@ -224,7 +224,17 @@ function createInterviewArchive({draftDirectory, generatePdf}) {
       return {pdfFile, jsonFile, directory:reportDirectory};
     });
   }
-  return {start, discardEmpty, snapshot, end, getContext, getEvaluation, storeEvaluation, list, exportReport};
+  function cloudSnapshot(id){
+    return enqueue(async()=>{
+      const record=await read(id);
+      if(!record.endedAt)return null;
+      const e=record.evaluation;
+      return {schemaVersion:1,platform:'desktop',id:record.id,startedAt:record.startedAt,endedAt:record.endedAt,
+        questionsRequested:record.questionsRequested,transcript:cleanTurns(record.transcript),
+        evaluation:e?{score:e.score,verdict:e.verdict,strengths:e.strengths,improve:e.improve,next_steps:e.next_steps}:null};
+    });
+  }
+  return {start, discardEmpty, snapshot, end, getContext, getEvaluation, storeEvaluation, list, exportReport, cloudSnapshot};
 }
 
 module.exports = {createInterviewArchive, cleanTurns, escapeHtml, durationLabel, reportHtml, filenameFor, atomicWrite};

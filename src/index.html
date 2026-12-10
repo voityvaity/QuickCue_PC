@@ -78,6 +78,15 @@
                 <p class="context-privacy">Сохраняется на ПК. Передаётся OpenAI при интервью и оценке. Изменения — со следующего интервью.</p>
               </div>
             </details>
+            <details class="extras" id="driveSettings"><summary>Google Drive</summary>
+              <p id="driveStatus" class="field-helper" role="status">Не подключён</p>
+              <div class="archive-actions">
+                <button type="button" class="archive-button" id="driveConnect">Подключить Google</button>
+                <button type="button" class="archive-button" id="driveDisconnect" hidden>Отключить</button>
+                <button type="button" class="archive-button" id="driveRetry" hidden>Проверить отправку</button>
+              </div>
+              <p class="field-helper">Нужен JSON OAuth-клиента Desktop. Выберите три папки Desktop. Отправляются новые интервью и технические события, без аудио и ключей.</p>
+            </details>
             <details class="extras" id="extras"><summary>Отчёты и история</summary>
             <div class="archive-options">
               <div class="archive-title">Автоматическое сохранение интервью</div>
