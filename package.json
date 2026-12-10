@@ -1,7 +1,7 @@
 {
   "name": "python-junior-mock",
   "productName": "Python Junior Mock",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "main": "src/main.js",
   "scripts": {
@@ -22,8 +22,10 @@
     "productName": "Python Junior Mock",
     "directories": {"output": "dist"},
     "files": ["src/**/*", "assets/**/*", "package.json"],
+    "extraResources": [{"from": "assets/quickcue-graphite.ico", "to": "quickcue-shortcut-v2.ico"}],
     "win": {"icon": "assets/quickcue-graphite.ico", "target": [{"target": "nsis", "arch": ["x64"]}]},
     "nsis": {
+      "include": "scripts/installer.nsh",
       "installerIcon": "assets/quickcue-graphite.ico",
       "uninstallerIcon": "assets/quickcue-graphite.ico",
       "oneClick": false,
