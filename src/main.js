@@ -55,7 +55,7 @@ async function hangupRemote(sessionId,key) {
   // its response does not certify termination of a WebRTC voice session.
   const url='https://api.openai.com/v1/live/sessions/'+encodeURIComponent(sessionId)+'/hangup';
   const response=await fetch(url,{
-    method:'POST',headers:{Authorization:'Bearer '+key},
+    method:'POST',redirect:'error',headers:{Authorization:'Bearer '+key},
     signal:AbortSignal.timeout(6500)
   });
   if(!response.ok && response.status!==404 && response.status!==409)
@@ -70,7 +70,7 @@ function currentLiveStatus() {
 }
 
 async function post(url,key,payload,timeout=60000) {
-  const response=await fetch(url,{method:'POST',headers:{
+  const response=await fetch(url,{method:'POST',redirect:'error',headers:{
     'Authorization':'Bearer '+key,'Content-Type':'application/json'
   },body:JSON.stringify(payload),signal:AbortSignal.timeout(timeout)});
   const raw=await response.text();
@@ -79,7 +79,10 @@ async function post(url,key,payload,timeout=60000) {
   if (!response.ok) {
     const reason=typeof json?.error?.message==='string' ? json.error.message.slice(0,220):('HTTP '+response.status);
     const error=new Error('Ошибка OpenAI API: '+reason);
-    if(url.endsWith('/live/sessions'))error.liveCreationRejected=true;
+    // Only explicit request rejections prove that no new paid session started.
+    // Gateway errors, timeouts and conflicts can have an unknown remote outcome.
+    if(url.endsWith('/live/sessions') && [400,401,403,404,422,429].includes(response.status))
+      error.liveCreationRejected=true;
     throw error;
   }
   if (!json||typeof json!=='object') throw new Error('Неожиданный ответ OpenAI API.');

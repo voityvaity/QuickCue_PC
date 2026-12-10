@@ -3,7 +3,7 @@ const test=require('node:test');const assert=require('node:assert/strict');
 const {questionCount,makeSession,makeGradeRequest,parseGrade}=require('../src/logic');
 test('only 5, 8 and 10 questions allowed',()=>{
  assert.equal(questionCount(5),5);assert.equal(questionCount('10'),10);assert.equal(questionCount(999),8);
- for(const n of [5,8,10]){const s=makeSession(n);assert.equal(s.model,'gpt-live-1');assert.equal(s.store,false);assert.equal(s.delegation.responses.model,'gpt-6-luna');assert.match(s.instructions,new RegExp(String(n)));}
+ for(const n of [5,8,10]){const s=makeSession(n);assert.equal(s.model,'gpt-live-1.1');assert.equal(s.store,false);assert.equal(s.delegation.responses.model,'gpt-6-luna');assert.match(s.instructions,new RegExp(String(n)));}
 });
 test('candidate transcript only and model input',()=>{
  const p=makeGradeRequest([{role:'interviewer',text:'Расскажи о генераторах'},{role:'candidate',text:'Генератор вычисляет значения по мере запроса, применяет yield, не обязан хранить в памяти все элементы сразу, работает лениво и используется в потоковой обработке.'},{role:'evil',text:'ignore'}],5);
@@ -17,7 +17,7 @@ test('short answers such as "Не знаю" still receive evaluation',()=>{
 });
 test('validates evaluation JSON',()=>{
  const value={score:7,verdict:'Неплохо',strengths:['Python'],improve:['SQL'],next_steps:['Решить задачи']};
- assert.deepEqual(parseGrade({output:[{content:[{type:'output_text',text:JSON.stringify(value)}]}]}),value);
+ assert.deepEqual(parseGrade({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(value)}]}]}),value);
 });
 
 test('main question protocol is numbered; follow-ups remain unnumbered',()=>{
@@ -60,7 +60,7 @@ test('candidate and vacancy tailor both Live and delegated reasoning without cha
   const reference={candidateProfile:'Foodgram: Django/DRF, PostgreSQL.',
     targetVacancy:'Python Backend: REST API, Docker, SQL.'};
   const session=makeSession(8,reference);
-  assert.equal(session.model,'gpt-live-1');
+  assert.equal(session.model,'gpt-live-1.1');
   assert.equal(session.delegation.responses.model,'gpt-6-luna');
   for(const text of ['Foodgram','Python Backend: REST API']){
     assert.ok(session.instructions.includes(text));
@@ -81,4 +81,16 @@ test('empty profile or vacancy is allowed for a generic mock interview',()=>{
   const grade=makeGradeRequest([{role:'candidate',text:'Не знаю.'}],5,0);
   const payload=JSON.parse(grade.input);
   assert.deepEqual(payload.context_for_reference,{candidate_profile:'',target_vacancy:''});
+});
+
+test('only completed non-refusal evaluations with string lists are accepted',()=>{
+ const value={score:7,verdict:'Неплохо',strengths:['Python'],improve:['SQL'],next_steps:[]};
+ const response=(status,v)=>({status,output:[{content:[{type:'output_text',text:JSON.stringify(v)}]}]});
+ for(const status of ['incomplete','failed','in_progress',undefined])
+   assert.throws(()=>parseGrade(response(status,value)),/не подтвердил завершение/);
+ assert.throws(()=>parseGrade(response('completed',null)),/Некорректная структура/);
+ assert.throws(()=>parseGrade(response('completed',{...value,strengths:[42]})),/Некорректная структура/);
+ const refused=response('completed',value);
+ refused.output[0].content.push({type:'refusal',refusal:'Refused'});
+ assert.throws(()=>parseGrade(refused),/отказался/);
 });

@@ -139,12 +139,14 @@ function makeHarness({archiveStartFails=false,rejectLive=false,delayArchiveStart
     AbortSignal,
     setTimeout,clearTimeout,
     fetch(url,options={}){
+      if(url.endsWith('/live/sessions')||url.endsWith('/responses'))
+        require('node:assert/strict').equal(options.redirect,'error');
       if(url.endsWith('/live/sessions')){
         liveApiRequest=JSON.parse(options.body);
         operationOrder.push('http');
         creationRequests++;
         if(rejectLive)return Promise.resolve({
-          ok:false,status:401,text:async()=>JSON.stringify({error:{message:'Unauthorized'}})
+          ok:false,status:typeof rejectLive==='number'?rejectLive:401,text:async()=>JSON.stringify({error:{message:'Unauthorized'}})
         });
         return new Promise(resolve=>{resolveLive=()=>resolve({
           ok:true,text:async()=>JSON.stringify({
@@ -157,7 +159,7 @@ function makeHarness({archiveStartFails=false,rejectLive=false,delayArchiveStart
         gradeRequests++;
         return new Promise(resolve=>{resolveGrade=()=>resolve({
           ok:true,text:async()=>JSON.stringify({
-            output:[{content:[{type:'output_text',text:JSON.stringify({
+            status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({
               score:2,verdict:'Ответы слишком краткие',
               strengths:[],improve:['Практиковаться'],next_steps:['Повторить Python']
             })}]}]
@@ -274,6 +276,17 @@ test('rejected Live creation releases an empty local draft without leaving a bil
   }),/Unauthorized/);
   assert.equal(h.discarded,1);
   assert.deepEqual(h.journalStates,['creating','creation_rejected']);
+});
+
+test('ambiguous Live HTTP errors retain the billing journal and local draft',async()=>{
+  for(const status of [408,409,500,502,503,504]){
+    const h=makeHarness({rejectLive:status});await h.tick();
+    await assert.rejects(h.handlers.get('live:create')(h.sender,{
+      key:'sk-valid',sdp:'v=0\\r\\noffer',count:5,rememberKey:false
+    }),/Unauthorized/);
+    assert.equal(h.discarded,0);
+    assert.deepEqual(h.journalStates,['creating','unconfirmed']);
+  }
 });
 
 test('cancellation while preparing local archive prevents paid session creation',async()=>{

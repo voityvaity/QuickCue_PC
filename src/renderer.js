@@ -436,7 +436,7 @@ async function begin() {
   $('liveText').textContent='Сейчас Александр начнёт интервью…';
   started=false;finishing=false;greeted=false;liveActive=false;
   phase('connecting');
-  status('Подключаюсь к GPT-Live-1…');
+  status('Подключаюсь к GPT-Live-1.1…');
   readyGate=window.LiveLifecycle.createReadyGate({
     onReady:()=>{if(attempt===connectionAttempt)activateLive();},
     onTimeout:()=>{if(attempt===connectionAttempt)void abortStartup('GPT-Live не подтвердил готовность соединения за 20 секунд.');}

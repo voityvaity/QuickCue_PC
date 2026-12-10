@@ -20,7 +20,7 @@ function makeSession(requestedCount,context={}) {
     'Сохраняй ход разговора и проверяй техническую корректность, при необходимости делегируй задачу backend-модели. Никогда не называй выдуманные вопросы реальными вопросами Яндекса.'
   ].join('\n')+contextInstructions(context);
   return {
-    model: 'gpt-live-1', store: false, instructions,
+    model: 'gpt-live-1.1', store: false, instructions,
     input: [{type:'message',role:'developer',content:[{type:'input_text',text:OPENING_PROMPT}]}],
     audio: { output: { voice: 'marin' } },
     delegation: {
@@ -80,14 +80,17 @@ function makeGradeRequest(turns, requestedCount, observedMainQuestions=null,cont
 
 function parseGrade(data) {
   if (!data || !Array.isArray(data.output)) throw new Error('Сервис оценки не вернул ответ.');
-  const raw = data.output.flatMap(x=>Array.isArray(x.content)?x.content:[])
-    .filter(x=>x.type==='output_text'&&typeof x.text==='string').map(x=>x.text).join('');
+  if (data.status !== 'completed') throw new Error('OpenAI не подтвердил завершение оценки. Расшифровка сохранена для восстановления.');
+  const content = data.output.flatMap(x=>Array.isArray(x?.content)?x.content:[]);
+  if (content.some(x=>x?.type==='refusal')) throw new Error('OpenAI отказался формировать оценку. Расшифровка сохранена.');
+  const raw = content.filter(x=>x?.type==='output_text'&&typeof x.text==='string').map(x=>x.text).join('');
   if (!raw) throw new Error('В ответе API отсутствует оценка.');
   let value;
   try { value=JSON.parse(raw); } catch { throw new Error('Не удалось прочитать оценку API.'); }
-  if (!Number.isInteger(value.score)||value.score<1||value.score>10 ||
+  const textList = list => Array.isArray(list) && list.every(item=>typeof item==='string');
+  if (!value || !Number.isInteger(value.score)||value.score<1||value.score>10 ||
       typeof value.verdict!=='string' ||
-      !Array.isArray(value.strengths)||!Array.isArray(value.improve)||!Array.isArray(value.next_steps))
+      !textList(value.strengths)||!textList(value.improve)||!textList(value.next_steps))
     throw new Error('Некорректная структура итоговой оценки.');
   return value;
 }
