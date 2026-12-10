@@ -51,7 +51,23 @@ async function check(mode,width=1080,height=840) {
     const target=path.join(__dirname,'../ui-preview');
     await fs.mkdir(target,{recursive:true});
     await fs.writeFile(path.join(target,'quickcue-'+mode+(width<1000?'-compact':'')+'.png'),png);
-    console.log('QuickCue '+mode+' theme and supplied graphite waveform icon OK; screenshot '+png.length+' bytes');
+    const expanded=await window.webContents.executeJavaScript(`(() => {
+      document.querySelector('#interviewContext').open=true;
+      document.querySelector('#extras').open=true;
+      const setup=document.querySelector('#setup'),start=document.querySelector('#start').getBoundingClientRect();
+      return {bottom:start.bottom,height:window.innerHeight,scrollable:setup.scrollHeight>setup.clientHeight};
+    })()`);
+    assert.ok(expanded.bottom<=expanded.height,'Expanded settings pushed Start off screen');
+    if(width<1000)assert.ok(expanded.scrollable,'Expanded settings should scroll inside preparation');
+    const result=await window.webContents.executeJavaScript(`(() => {
+      document.querySelector('#layout').setAttribute('data-phase','result');
+      document.querySelector('#panel').hidden=true;
+      document.querySelector('#results').hidden=false;
+      return {portrait:getComputedStyle(document.querySelector('.photo-area')).display, result:document.querySelector('#results').getBoundingClientRect().width};
+    })()`);
+    assert.equal(result.portrait,'none','Result should prioritize the evaluation instead of the portrait');
+    assert.ok(result.result>300);
+    console.log('QuickCue '+mode+' theme, responsive controls and result layout OK; screenshot '+png.length+' bytes');
   } finally {
     if(!window.isDestroyed())window.destroy();
   }

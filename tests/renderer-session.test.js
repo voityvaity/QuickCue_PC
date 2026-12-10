@@ -33,6 +33,7 @@ function rendererHarness(confirmed) {
   const source=fs.readFileSync(path.join(__dirname,'../src/renderer.js'),'utf8');
   const probes=[
     'globalThis.__test={',
+    'setPhase(mode){phase(mode);},',
     'beginClose(id){liveSessionId=id;finishing=true;',
     'closeResolve=result=>{globalThis.__out=result;};},',
     'deliver(event){onEvent(event);},',
@@ -81,4 +82,19 @@ test('terminal event for unrelated session is ignored',async()=>{
   assert.equal(h.getFinal(),null);
   assert.equal(h.getResult(),undefined);
   assert.match(h.get('error').textContent,/другой сессии/);
+});
+
+test('phase changes keep only safe actions visible during connection, finishing, saving and grading',()=>{
+  const h=rendererHarness(true);
+  for(const mode of ['connecting','active','finishing','saving','grading','fault','result','idle']){
+    h.context.__test.setPhase(mode);
+    assert.equal(h.get('setup').hidden,mode!=='idle');
+    assert.equal(h.get('connectingInfo').hidden,mode!=='connecting');
+    assert.equal(h.get('cancelConnecting').hidden,mode!=='connecting');
+    assert.equal(h.get('mute').hidden,mode!=='active');
+    assert.equal(h.get('stop').hidden,mode!=='active');
+    assert.equal(h.get('retry').hidden,mode!=='fault');
+    assert.equal(h.get('reset').hidden,mode!=='fault');
+    assert.equal(h.get('results').hidden,mode!=='result');
+  }
 });

@@ -190,3 +190,17 @@ test('resume and vacancy are editable but collapsed until requested',()=>{
   assert.match(js,/\$\('targetVacancy'\)\.value=prefs\.targetVacancy\|\|''/);
   assert.match(js,/getDefaultInterviewContext/);
 });
+
+test('setup, connecting, and result have separate accessible headings and shared warnings',()=>{
+  for(const id of ['setupTitle','connectingTitle','conversationTitle','faultTitle','resultTitle'])
+    assert.match(html,new RegExp('id="'+id+'" tabindex="-1"'));
+  assert.ok(html.indexOf('id="error"')<html.indexOf('id="panel"'));
+  assert.ok(html.indexOf('id="archiveNotice"')<html.indexOf('id="panel"'));
+  assert.match(html,/id="mute"[^>]+aria-pressed="false"/);
+  assert.match(js,/\$\('setup'\)\.hidden=!idle/);
+  assert.match(js,/\$\('connectingInfo'\)\.hidden=!connecting/);
+  assert.match(js,/phase\('grading'\)/);
+  assert.match(js,/phase\('saving'\)/);
+  assert.match(js,/\$\('candidateText'\)\.textContent=current\.text/);
+  assert.match(css,/#setup,#conversation,#connectingInfo,#faultInfo \{ overflow-y: auto/);
+});

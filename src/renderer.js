@@ -19,6 +19,7 @@ let firstOutputSeen=false, greetingAttempts=0, greetingEventId=null, openingTime
 let audioPlaybackStarted=false, audioPlaybackError=false, lastSessionClose=null;
 let usageSeconds=0, fiveMinuteWarningShown=false, connectionAttempt=0;
 const OPENING_INSTRUCTION=window.LivePrompts.OPENING_PROMPT;
+let currentPhase=null;
 let contextWrites=Promise.resolve();
 let lastSavedContext=null;
 function readInterviewContext() {
@@ -255,12 +256,19 @@ function status(message,error=false) {
 function speech(isSpeaking){$('portrait').classList.toggle('speaking',isSpeaking);$('soundBars').classList.toggle('speaking',isSpeaking);}
 function phase(mode) {
   const idle=mode==='idle', active=mode==='active', fault=mode==='fault';
-  const connecting=mode==='connecting';
-  $('setup').hidden=!(idle||connecting);
-  $('conversation').hidden=!active;
-  $('faultInfo').hidden=!fault;
-  $('timer').hidden=!active;
-  $('topStage').textContent=idle?'Подготовка':connecting?'Подключение':active?'Интервью идёт':fault?'Завершение':'Результат';
+  const connecting=mode==='connecting', ending=mode==='finishing';
+  const busy=mode==='grading'||mode==='saving';
+  const changed=currentPhase!==mode;
+  currentPhase=mode;
+  $('layout').setAttribute('data-phase',mode);
+  $('setup').hidden=!idle;
+  $('connectingInfo').hidden=!connecting;
+  $('conversation').hidden=!(active||ending);
+  $('faultInfo').hidden=!(fault||busy);
+  $('progressHint').hidden=!busy;
+  $('progressHint').textContent=mode==='grading'?'Анализирую ваши ответы. Результат сохранится автоматически.':mode==='saving'?'Сохраняю расшифровку.': '';
+  $('timer').hidden=!(active||ending);
+  $('topStage').textContent=({idle:'Подготовка',connecting:'Подключение',active:'Интервью идёт',finishing:'Завершение',grading:'Оценка',saving:'Сохранение',fault:'Требуется внимание',result:'Результат'})[mode];
   $('plannedCount').textContent=questionTracker.confirmed
     ? '≈ '+questionTracker.confirmed+' / '+requested+' вопросов'
     : requested+' вопросов';
@@ -273,6 +281,10 @@ function phase(mode) {
   $('panel').hidden=mode==='result';
   $('results').hidden=mode!=='result';
   $('dot').classList.toggle('active',active);
+  if(changed && !idle){
+    const heading=connecting?'connectingTitle':active?'conversationTitle':mode==='result'?'resultTitle':busy||fault?'faultTitle':null;
+    if(heading)$(heading).focus?.({preventScroll:true});
+  }
 }
 function cleanup() {
   if(microphone)microphone.getTracks().forEach(t=>t.stop());
@@ -293,6 +305,7 @@ function cleanup() {
   started=false;muted=false;greeted=false;
   speech(false);
   $('muteLabel').textContent='Выключить микрофон';
+  $('mute').setAttribute('aria-pressed','false');
   $('mute').disabled=false;
   $('stop').disabled=false;
   $('stop').textContent='Завершить и оценить';
@@ -309,8 +322,14 @@ function appendTranscript(role,evt) {
   transcript=transcriptTracker.turns();
   const current=transcript.filter(t=>t.role===role).at(-1);
   if(current){
-    $('liveSpeaker').textContent=role==='candidate'?'Твой ответ':'Александр спрашивает';
-    $('liveText').textContent=current.text.trim()||'Ожидаем следующую реплику…';
+    if(role==='candidate'){
+      $('candidateUtterance').hidden=false;
+      $('candidateText').textContent=current.text.trim();
+      $('liveSpeaker').textContent='Ваш ответ';
+    }else{
+      $('liveSpeaker').textContent='Александр говорит';
+      $('liveText').textContent=current.text.trim()||'Ожидаем следующую реплику…';
+    }
   }
   if(role==='interviewer'){
     const before=questionTracker.confirmed;
@@ -409,10 +428,10 @@ function waitIce(peer) {
   });
 }
 async function begin() {
-  if(pc||finishing||grading)return;
+  if(currentPhase!=='idle'||pc||finishing||grading)return;
   if(!window.desktop){status('Запусти программу через установщик Windows.',true);return;}
   const key=$('key').value.trim();
-  if(!key.startsWith('sk-')){status('Нужен OpenAI API-ключ, начинающийся с sk-.',true);return;}
+  if(!key.startsWith('sk-')){status('Нужен OpenAI API-ключ, начинающийся с sk-.',true);$('key').focus?.();return;}
   const attempt=++connectionAttempt;
   const interviewContext=readInterviewContext();
   $('start').disabled=true;
@@ -434,6 +453,8 @@ async function begin() {
   toggleTranscript(false);
   $('liveSpeaker').textContent='В ожидании первого вопроса';
   $('liveText').textContent='Сейчас Александр начнёт интервью…';
+  $('candidateText').textContent='';
+  $('candidateUtterance').hidden=true;
   started=false;finishing=false;greeted=false;liveActive=false;
   phase('connecting');
   status('Подключаюсь к GPT-Live-1.1…');
@@ -555,6 +576,7 @@ async function stop(reason='manual') {
   if(finishing||grading)return;
   finishing=true;
   $('stop').disabled=true;$('mute').disabled=true;
+  phase('finishing');
   status(reason==='time_limit'
     ? 'Лимит 30 минут достигнут. Завершаю интервью и сохраняю ответы…'
     : 'Завершаю собеседование…');
@@ -592,7 +614,7 @@ async function grade() {
   if(grading)return;
   grading=true;
   $('faultTitle').textContent='Оценка';
-  phase('fault');
+  phase('grading');
   $('retry').textContent='Повторить оценку';
   $('retry').hidden=true;
   $('reset').hidden=true;
@@ -610,7 +632,9 @@ async function grade() {
       'Что улучшить:',...(result.improve||[]).map(x=>'• '+x),
       'Следующие шаги:',...(result.next_steps||[]).map(x=>'• '+x)
     ].join('\n');
-    $('copyGrade').hidden=Boolean(result.evaluationSaved);
+    $('copyGrade').hidden=false;
+    $('resultActionStatus').hidden=true;
+    $('resultActionStatus').textContent='';
     $('archiveStatus').textContent=saved
       ? 'Отчёт сохранён'
       : result.archiveWarning||'PDF не сохранён. Проверь папку отчётов.';
@@ -631,6 +655,7 @@ async function grade() {
   } finally{grading=false;finishing=false;}
 }
 function reset() {
+  if(grading||finishing||currentPhase==='saving')return;
   if(pendingEnd && !window.confirm('Расшифровка ещё не сохранена. Начать заново и потерять несохранённые ответы?'))return;
   cleanup();
   void window.desktop?.clear();
@@ -728,7 +753,8 @@ $('openResultFolder').addEventListener('click',()=>{void openReportsFolder();});
 $('copyGrade').addEventListener('click',async()=>{
   try{
     await window.desktop.copyText(lastGradeCopy);
-    $('archiveStatus').textContent='Результат скопирован';
+    $('resultActionStatus').textContent='Результат скопирован';
+    $('resultActionStatus').hidden=false;
   }catch(error){status('Не удалось скопировать результат: '+error.message,true);}
 });
 $('retryReport').addEventListener('click',async()=>{
@@ -737,7 +763,6 @@ $('retryReport').addEventListener('click',async()=>{
   try{
     const saved=await window.desktop.exportReport(lastReportId);
     $('archiveStatus').textContent='Отчёт сохранён';
-    $('copyGrade').hidden=true;
     $('archiveStatus').classList.remove('warning');
     $('openResultFolder').hidden=false;
     $('retryReport').hidden=true;
@@ -783,18 +808,21 @@ $('mute').addEventListener('click',()=>{
   microphone.getAudioTracks().forEach(track=>track.enabled=!muted);
   send(muted?'session.input_audio.mute':'session.input_audio.unmute',{event_id:'mute-'+Date.now()});
   $('muteLabel').textContent=muted?'Включить микрофон':'Выключить микрофон';
+  $('mute').setAttribute('aria-pressed',String(muted));
   status(muted?'Микрофон выключен':'Слушаю');
 });
 $('retry').addEventListener('click',()=>{
   if(pendingEnd){
     void (async()=>{
       $('retry').disabled=true;
+      phase('saving');
       try{
         await window.desktop.endInterview(pendingEnd);
         pendingEnd=null;
         $('retry').textContent='Повторить оценку';
         await grade();
       }catch(error){
+        phase('fault');
         status('Не удалось сохранить интервью: '+error.message,true);
       }finally{$('retry').disabled=false;}
     })();
