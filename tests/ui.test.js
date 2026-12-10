@@ -56,12 +56,15 @@ test('desktop logo follows the supplied graphite Q waveform artwork',()=>{
   assert.match(svg,/<svg[^>]*viewBox="0 0 1254 1254"/);
   assert.match(svg,/fill-rule="evenodd"/);
   assert.match(svg,/radialGradient id="paper"/);
+  assert.match(svg,/<rect[^>]+rx="270"/);
+  assert.doesNotMatch(svg,/<rect width="1254" height="1254"/);
   assert.match(html,/class="brand-icon" src="\.\.\/assets\/quickcue-graphite\.svg"/);
   assert.doesNotMatch(html,/class="brand-mark"|JM<span/);
   const png=fs.readFileSync(path.join(__dirname,'../assets/quickcue-graphite.png'));
   assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   assert.equal(png.readUInt32BE(16),1024);
   assert.equal(png.readUInt32BE(20),1024);
+  assert.equal(png[25],6,"PNG must preserve alpha channel");
 });
 test('desktop design follows QuickCue semantic neutral/blue system palette',()=>{
   assert.match(css,/--accent:\s*#007aff/);

@@ -16,14 +16,19 @@ try {
     [int[]]$sizes = @(16, 24, 32, 48, 64, 128, 256)
     $buffers = @()
     foreach ($size in $sizes) {
-        $bitmap = [System.Drawing.Bitmap]::new($size, $size)
+        $bitmap = [System.Drawing.Bitmap]::new($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
         $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
         $stream = [System.IO.MemoryStream]::new()
         try {
+            $graphics.Clear([System.Drawing.Color]::Transparent)
+            $graphics.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
             $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
             $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
             $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
             $graphics.DrawImage($image, 0, 0, $size, $size)
+            if ($bitmap.GetPixel(0,0).A -ne 0 -or $bitmap.GetPixel(($size-1),0).A -ne 0 -or $bitmap.GetPixel(0,($size-1)).A -ne 0 -or $bitmap.GetPixel(($size-1),($size-1)).A -ne 0) {
+                throw "ICO ${size}px has opaque corners"
+            }
             $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
             $buffers += ,($stream.ToArray())
         } finally {

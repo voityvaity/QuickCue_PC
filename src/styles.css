@@ -57,7 +57,7 @@ button:focus-visible,input:focus-visible,select:focus-visible { outline: 3px sol
 .app-shell { max-width: 1320px; min-height: 100vh; margin: auto; padding: 20px 26px 24px; display: flex; flex-direction: column; }
 .app-header { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 0 4px 14px; }
 .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
-.brand-icon { display: block; width: 51px; height: 51px; flex: 0 0 51px; object-fit: cover; border-radius: 13px; border: 1px solid var(--line); background: white; }
+.brand-icon { display: block; width: 51px; height: 51px; flex: 0 0 51px; object-fit: cover; border-radius: 13px; border: 0; background: transparent; }
 .brand-name { font-size: 20px; font-weight: 700; letter-spacing: -.45px; line-height: 1.18; }
 .brand-name > span { display: block; margin-top: 5px; font-size: 12px; line-height: 1.35; color: var(--muted); font-weight: 400; letter-spacing: 0; }
 .header-right { display: flex; align-items: center; gap: 12px; }
