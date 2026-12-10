@@ -131,6 +131,7 @@ function makeHarness({archiveStartFails=false,rejectLive=false,delayArchiveStart
       if(name==='./live-journal')return require('../src/live-journal');
       if(name==='./interview-context')return require('../src/interview-context');
       if(name==='./logic')return models;
+      if(name==='./google-drive-sync')return require('../src/google-drive-sync');
       return require(name);
     },
     __dirname:path.join(__dirname,'../src'),

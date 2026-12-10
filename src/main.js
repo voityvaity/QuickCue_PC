@@ -597,7 +597,7 @@ ipcMain.handle('drive:disconnect',async event=>{
   validateSender(event);return driveSync?.disconnect();
 });
 ipcMain.handle('drive:retry',async event=>{
-  validateSender(event);void driveSync?.flush();return driveSync?.status();
+  validateSender(event);return driveSync?.retry();
 });
 ipcMain.handle('settings:clear-key',async event=>{
   validateSender(event);

@@ -236,6 +236,7 @@ function createDriveSync({userData,secureStorage,archive,openExternal,version,fe
       await persist();
     }
   }
+  async function retry(){retryAt=0;await flush();return status();}
   async function recover(c){
     // Local records are authoritative. Reconcile missed notifications after an app restart.
     let dirty=false;
@@ -253,16 +254,23 @@ function createDriveSync({userData,secureStorage,archive,openExternal,version,fe
       await load();const c=state.connection;if(!c)return;
       controller=new AbortController();
       await recover(c);if(state.connection!==c)return;
+      let firstError=null;
       for(const row of itemsFor(c).filter(i=>i.pending).slice(0,10)){
         if(state.connection!==c)return;
-        await deliver(c,{...row},controller.signal);
+        try{await deliver(c,{...row},controller.signal);}
+        catch(e){
+          firstError=firstError||e;
+          // Network and credential errors apply to the entire connection.
+          if(e.status===401||e.status===403||e.status===429||e.status>=500||!e.safe)break;
+        }
       }
+      if(firstError)throw firstError;
       error='';failures=0;retryAt=0;
     }catch(e){
       if(state.connection){setError(e);failures++;retryAt=Date.now()+Math.min(900000,30000*2**Math.min(failures,5));}
     }finally{controller=null;running=false;}
   }
   function start(){if(timer)return;timer=setInterval(()=>void flush(),30000);timer.unref?.();void flush();}
-  return {start,status,connect,disconnect,note,diagnostic,flush};
+  return {start,status,connect,disconnect,note,diagnostic,flush,retry};
 }
 module.exports={createDriveSync,parseClient,authorizationURL,validateFolders,multipart};
